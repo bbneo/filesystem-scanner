@@ -1,0 +1,19 @@
+# ── Option A: Scan fresh + plan ──────────────────────────────
+python reorg_main.py \
+    --scan /Volumes/ext4-201804-3Tb/ \
+    --proposed-root /Volumes/Organized/ \
+    --output-dir ./reorg_reports
+
+# ── Option B: Reuse existing index JSON ──────────────────────
+python reorg_main.py \
+    --index-json ./reports/master_index_20240315.json \
+    --proposed-root /Volumes/Organized/ \
+    --output-dir ./reorg_reports
+
+# ── Option C: Execute the moves (careful!) ───────────────────
+python reorg_main.py \
+    --index-json ./reports/master_index_20240315.json \
+    --proposed-root /Volumes/Organized/ \
+    --execute
+
+    

@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.DS_Store
+
+# virtual environments
+.venv/
+venv/
+
+# generated scan outputs
+fs_index/
+reorg_reports/
+*.jsonl
+fsa_scan_*.jsonl
+
+# local backup/legacy copies
+backup/

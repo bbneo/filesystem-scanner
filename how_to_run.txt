@@ -1,0 +1,18 @@
+# Basic run — scan current directory
+python main.py .
+
+# Or scan a specific directory
+python main.py ~/Documents
+
+# With all options
+python main.py ~/Documents \
+    --output-dir ./reports \
+    --formats json md csv \
+    --skip-hidden \
+    --log-level DEBUG
+
+main.py          ← entry point, calls everything
+  ├── file_agent.py   ← data classes, era/type definitions
+  ├── scanner.py      ← reads the filesystem
+  └── indexer.py      ← builds & saves the index
+
