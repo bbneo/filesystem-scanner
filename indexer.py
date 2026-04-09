@@ -57,6 +57,108 @@ class IndexBuilder:
         log.info("Index built: %d files, %d dirs", idx.total_files, idx.total_dirs)
         return idx
 
+    def build_from_jsonl(
+        self,
+        jsonl_path: str,
+        errors: list[dict],
+        dir_count: int,
+        *,
+        include_files: bool = False,
+        include_group_paths: bool = False,
+    ) -> MasterIndex:
+        """
+        Build index incrementally from a JSONL stream to keep RAM usage low.
+
+        Args:
+            jsonl_path: path to scanner JSONL output
+            errors: scan errors gathered during scan
+            dir_count: number of traversed directories
+            include_files: store full FileRecord list in idx.files
+            include_group_paths: store per-group relative path lists in by_* maps
+        """
+        idx = self.index
+        idx.total_dirs = dir_count
+        idx.errors = errors
+
+        by_era = defaultdict(lambda: {"count": 0, "size": 0})
+        by_cat = defaultdict(lambda: {"count": 0, "size": 0})
+        by_ext = defaultdict(int)
+        by_confidence: dict[str, int] = defaultdict(int)
+        by_date_source: dict[str, int] = defaultdict(int)
+
+        largest = 0
+        smallest: Optional[int] = None
+        total_size = 0
+        total_files = 0
+
+        valid_fields = set(FileRecord.__dataclass_fields__.keys())
+
+        with open(jsonl_path, "r", encoding="utf-8") as f:
+            for line_num, line in enumerate(f, 1):
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    raw = json.loads(line)
+                    filtered = {k: v for k, v in raw.items() if k in valid_fields}
+                    filtered.setdefault("extra_meta", {})
+                    rec = FileRecord(**filtered)
+                except Exception:
+                    log.debug("Skipped malformed JSONL record on line %d", line_num)
+                    continue
+
+                total_files += 1
+                total_size += rec.size_bytes
+                largest = max(largest, rec.size_bytes)
+                smallest = rec.size_bytes if smallest is None else min(smallest, rec.size_bytes)
+
+                by_era[rec.era]["count"] += 1
+                by_era[rec.era]["size"] += rec.size_bytes
+                by_cat[rec.data_category]["count"] += 1
+                by_cat[rec.data_category]["size"] += rec.size_bytes
+                by_ext[rec.extension] += 1
+                by_confidence[rec.date_confidence] += 1
+                top_source = rec.date_source.split(":")[0] if rec.date_source else "Unknown"
+                by_date_source[top_source] += 1
+
+                if include_group_paths:
+                    idx.by_era[rec.era].append(rec.relative_path)
+                    idx.by_type[rec.data_type].append(rec.relative_path)
+                    idx.by_category[rec.data_category].append(rec.relative_path)
+                    idx.by_year[str(rec.creation_year)].append(rec.relative_path)
+
+                if include_files:
+                    idx.files.append(rec)
+
+        from scanner import human_size
+        top_ext = sorted(by_ext.items(), key=lambda x: x[1], reverse=True)[:10]
+
+        idx.total_files = total_files
+        idx.total_size = total_size
+        idx.statistics = {
+            "total_size_human": human_size(total_size),
+            "largest_file": largest,
+            "smallest_file": smallest or 0,
+            "average_size": int(total_size / total_files) if total_files else 0,
+            "era_breakdown": {
+                era: {**v, "size_human": human_size(v["size"])}
+                for era, v in by_era.items()
+            },
+            "category_breakdown": {
+                cat: {**v, "size_human": human_size(v["size"])}
+                for cat, v in by_cat.items()
+            },
+            "top_extensions": [
+                {"extension": ext or "(no ext)", "count": cnt}
+                for ext, cnt in top_ext
+            ],
+            "error_count": len(errors),
+            "date_confidence": dict(by_confidence),
+            "date_sources": dict(by_date_source),
+        }
+        log.info("Streaming index built: %d files, %d dirs", idx.total_files, idx.total_dirs)
+        return idx
+
     # ── stats ─────────────────────────────────────────────────────────────────
 
     def _compute_stats(self, records: list[FileRecord]) -> dict:
@@ -215,29 +317,35 @@ def save_markdown(idx: MasterIndex, output_path: str) -> None:
     add("")
 
     # ── Era Detail Sections ───────────────────────────────────────────────────
-    add("## 📂 Era × Type Detail")
-    add("")
-    era_type: dict[str, dict[str, list]] = defaultdict(lambda: defaultdict(list))
-    for rec in idx.files:
-        era_type[rec.era][rec.data_category].append(rec.name)
-
-    for era_name in [e["name"] for e in __import__("file_agent").ERAS]:
-        if era_name not in era_type:
-            continue
-        add(f"### 🕰️ {era_name}")
+    if idx.files:
+        add("## 📂 Era × Type Detail")
         add("")
-        for cat in sorted(era_type[era_name]):
-            files = era_type[era_name][cat]
-            add(f"<details><summary>📁 {cat} ({len(files):,} files)</summary>")
+        era_type: dict[str, dict[str, list]] = defaultdict(lambda: defaultdict(list))
+        for rec in idx.files:
+            era_type[rec.era][rec.data_category].append(rec.name)
+
+        for era_name in [e["name"] for e in __import__("file_agent").ERAS]:
+            if era_name not in era_type:
+                continue
+            add(f"### 🕰️ {era_name}")
             add("")
-            add("| File | Type |")
-            add("|------|------|")
-            for rec in idx.files:
-                if rec.era == era_name and rec.data_category == cat:
-                    add(f"| `{rec.relative_path}` | {rec.data_subtype} |")
-            add("")
-            add("</details>")
-            add("")
+            for cat in sorted(era_type[era_name]):
+                files = era_type[era_name][cat]
+                add(f"<details><summary>📁 {cat} ({len(files):,} files)</summary>")
+                add("")
+                add("| File | Type |")
+                add("|------|------|")
+                for rec in idx.files:
+                    if rec.era == era_name and rec.data_category == cat:
+                        add(f"| `{rec.relative_path}` | {rec.data_subtype} |")
+                add("")
+                add("</details>")
+                add("")
+    else:
+        add("## 📂 Era × Type Detail")
+        add("")
+        add("_Detail section omitted (streaming mode without full in-memory file list)._")
+        add("")
 
     # ── Errors ────────────────────────────────────────────────────────────────
     if idx.errors:

@@ -684,6 +684,9 @@ class ProgressDisplay:
 
     def update(self, pid: int, data: dict) -> None:
         """Update state for one worker. Thread-safe."""
+        # Normalise errors to a numeric count; batch messages may carry a list.
+        if isinstance(data.get("errors"), list):
+            data = {**data, "errors": len(data["errors"])}
         with self._lock:
             prev = self.worker_state.get(pid, {})
             self.worker_state[pid] = {**prev, **data}
@@ -1038,7 +1041,7 @@ class FileScanner:
                     writer.write_errors(batch_errors)
                     display.update(pid, {
                         "files":  msg.get("files",  0),
-                        "errors": msg.get("errors", 0),
+                        "errors": len(batch_errors),
                         "dirs":   msg.get("dirs",   0),
                     })
                     display.set_written(writer.total_written)
@@ -1219,7 +1222,7 @@ class FileScanner:
                     writer.write_errors(batch_errors)
                     display.update(pid, {
                         "files":  msg.get("files",  0),
-                        "errors": msg.get("errors", 0),
+                        "errors": len(batch_errors),
                         "dirs":   msg.get("dirs",   0),
                     })
                     display.set_written(writer.total_written)

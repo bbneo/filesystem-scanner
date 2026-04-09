@@ -21,6 +21,7 @@ import argparse
 import logging
 import sys
 import os
+import shutil
 from pathlib import Path
 from datetime import datetime
 
@@ -68,6 +69,22 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--scan-only", action="store_true",
         help="Only run scanner and keep streamed JSONL output; skip index building",
+    )
+    p.add_argument(
+        "--stream-index", action="store_true",
+        help="Build index directly from streamed JSONL (memory-safe for huge scans)",
+    )
+    p.add_argument(
+        "--include-files-in-index", action="store_true",
+        help="Include full file list in final index output (higher memory use)",
+    )
+    p.add_argument(
+        "--include-group-paths", action="store_true",
+        help="Include by_era/by_type/by_category/by_year path lists (higher memory use)",
+    )
+    p.add_argument(
+        "--keep-jsonl", action="store_true",
+        help="Keep scanner JSONL output file (useful for downstream reorg from JSONL)",
     )
     return p.parse_args()
 
@@ -141,6 +158,16 @@ def main() -> None:
     log.info("Scanning …")
     if args.scan_only:
         tmp_path, total_files, errors, dir_count = scanner.scan_to_jsonl()
+        final_jsonl_path = tmp_path
+        if args.keep_jsonl:
+            out_dir = Path(args.output_dir)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            final_jsonl_path = str(out_dir / f"scan_records_{stamp}.jsonl")
+            try:
+                shutil.move(tmp_path, final_jsonl_path)
+            except Exception:
+                final_jsonl_path = tmp_path
         for e in errors:
             print(f"  ERROR: {e}")
         print("\n" + "═" * 56)
@@ -150,25 +177,60 @@ def main() -> None:
         print(f"  Total Files   : {total_files:,}")
         print(f"  Total Dirs    : {dir_count:,}")
         print(f"  Errors        : {len(errors)}")
-        print(f"  JSONL output  : {tmp_path}")
+        print(f"  JSONL output  : {final_jsonl_path}")
         print("═" * 56 + "\n")
         return
 
-    records, errors, dir_count = scanner.scan()
+    if args.stream_index:
+        tmp_path, total_files, errors, dir_count = scanner.scan_to_jsonl()
+        jsonl_for_reuse = tmp_path
+        if args.keep_jsonl:
+            out_dir = Path(args.output_dir)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            jsonl_for_reuse = str(out_dir / f"scan_records_{stamp}.jsonl")
+            try:
+                shutil.copy2(tmp_path, jsonl_for_reuse)
+                log.info("Kept scan JSONL at %s", jsonl_for_reuse)
+            except Exception as exc:
+                log.warning("Could not preserve JSONL copy: %s", exc)
+                jsonl_for_reuse = tmp_path
+        for e in errors:
+            print(f"  ERROR: {e}")
+        log.info("Scan produced %d files; building streaming index...", total_files)
 
-    # main.py — right after this line:
-    #   records, errors, dir_count = scanner.scan()
-    # ADD:
-    for e in errors:
-        print(f"  ERROR: {e}")
+        from indexer import IndexBuilder, save_json, save_markdown, save_csv
+        builder = IndexBuilder(str(root))
+        index = builder.build_from_jsonl(
+            tmp_path,
+            errors,
+            dir_count,
+            include_files=args.include_files_in_index,
+            include_group_paths=args.include_group_paths,
+        )
 
-    log.info("Found %d files in %d directories (%d errors)",
-             len(records), dir_count, len(errors))
+        if not args.keep_jsonl:
+            try:
+                os.unlink(tmp_path)
+            except Exception:
+                pass
+        else:
+            print(f"  JSONL kept at : {jsonl_for_reuse}")
+    else:
+        records, errors, dir_count = scanner.scan()
 
-    # ── Build Index ───────────────────────────────────────────────────────────
-    from indexer import IndexBuilder, save_json, save_markdown, save_csv
-    builder = IndexBuilder(str(root))
-    index   = builder.build(records, errors, dir_count)
+        for e in errors:
+            print(f"  ERROR: {e}")
+
+        log.info("Found %d files in %d directories (%d errors)",
+                len(records), dir_count, len(errors))
+
+        # ── Build Index ───────────────────────────────────────────────────────────
+        from indexer import IndexBuilder, save_json, save_markdown, save_csv
+        builder = IndexBuilder(str(root))
+        index   = builder.build(records, errors, dir_count)
+
+    log.info("Index ready: %d files in %d directories", index.total_files, index.total_dirs)
 
     # ── Output ────────────────────────────────────────────────────────────────
     out_dir = Path(args.output_dir)

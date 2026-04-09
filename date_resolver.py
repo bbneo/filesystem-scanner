@@ -50,12 +50,16 @@ the most trustworthy date with a confidence score.
 
 import re
 import logging
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from dataclasses import dataclass
 from typing import Optional
 
 log = logging.getLogger("DateResolver")
+
+# Avoid spending excessive time in heavyweight document parsers.
+MAX_PDF_META_BYTES = 64 * 1024 * 1024
 
 # ── Optional deps ─────────────────────────────────────────────────────────────
 try:
@@ -285,6 +289,13 @@ def extract_pdf_date(path: str) -> Optional[ResolvedDate]:
     """Extract CreationDate from PDF metadata — hardened against corrupt files."""
     if not HAS_PDF:
         return None
+    if Path(path).suffix.lower() != ".pdf":
+        return None
+    try:
+        if os.path.getsize(path) > MAX_PDF_META_BYTES:
+            return None
+    except Exception:
+        return None
     try:
         import warnings
         with warnings.catch_warnings():
@@ -314,6 +325,8 @@ def extract_pdf_date(path: str) -> Optional[ResolvedDate]:
 def extract_docx_date(path: str) -> Optional[ResolvedDate]:
     """Extract core properties date from DOCX/XLSX/PPTX."""
     if not HAS_DOCX:
+        return None
+    if Path(path).suffix.lower() not in {".docx", ".xlsx", ".pptx"}:
         return None
     try:
         doc  = DocxDocument(path)

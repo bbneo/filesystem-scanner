@@ -12,6 +12,10 @@ Usage:
   python reorg_main.py --index-json ./reports/master_index.json \
                        --proposed-root /Volumes/organized/
 
+  # Dry-run from scanner JSONL (streaming scan output)
+  python reorg_main.py --index-jsonl ./fs_index/scan_records_YYYYMMDD_HHMMSS.jsonl \
+                       --proposed-root /Volumes/organized/
+
   # Execute for real (BE CAREFUL)
   python reorg_main.py --scan /Volumes/ext4-201804-3Tb/ \
                        --proposed-root /Volumes/organized/ \
@@ -22,6 +26,7 @@ import argparse
 import json
 import logging
 import sys
+import dataclasses
 from pathlib import Path
 from datetime import datetime
 
@@ -33,8 +38,9 @@ def parse_args() -> argparse.Namespace:
     )
     # Input source — one of these two required
     src = p.add_mutually_exclusive_group(required=True)
-    src.add_argument("--scan",       help="Root path to scan fresh")
-    src.add_argument("--index-json", help="Path to existing master_index.json")
+    src.add_argument("--scan",        help="Root path to scan fresh")
+    src.add_argument("--index-json",  help="Path to existing master_index.json")
+    src.add_argument("--index-jsonl", help="Path to streaming scanner JSONL records")
 
     p.add_argument(
         "--proposed-root", required=True,
@@ -79,6 +85,37 @@ def load_records_from_json(json_path: str):
     return records, data.get("root_path", "")
 
 
+def load_records_from_jsonl(jsonl_path: str, scan_root: str | None = None):
+    """Re-hydrate FileRecord objects from scanner JSONL output."""
+    from file_agent import FileRecord
+
+    valid_fields = {f.name for f in dataclasses.fields(FileRecord)}
+    records = []
+    with open(jsonl_path, encoding="utf-8") as f:
+        for line_num, line in enumerate(f, 1):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                data = json.loads(line)
+                filtered = {k: v for k, v in data.items() if k in valid_fields}
+                filtered.setdefault("extra_meta", {})
+                records.append(FileRecord(**filtered))
+            except Exception:
+                log.debug("Skipped malformed JSONL record on line %d", line_num)
+                continue
+
+    detected_root = scan_root or ""
+    if not detected_root and records:
+        try:
+            sample = Path(records[0].path)
+            rel = Path(records[0].relative_path)
+            detected_root = str(sample.parents[len(rel.parts) - 1]) if rel.parts else str(sample.parent)
+        except Exception:
+            detected_root = ""
+    return records, detected_root
+
+
 def main() -> None:
     args = parse_args()
 
@@ -104,9 +141,17 @@ def main() -> None:
         scanner = FileScanner(args.scan, skip_hidden=True)
         records, errors, _ = scanner.scan()
         scan_root = args.scan
-    else:
+    elif args.index_json:
         log.info("Loading index from %s …", args.index_json)
         records, scan_root = load_records_from_json(args.index_json)
+    else:
+        log.info("Loading JSONL records from %s …", args.index_jsonl)
+        records, scan_root = load_records_from_jsonl(args.index_jsonl)
+        if not scan_root:
+            log.warning(
+                "Could not infer scan root from JSONL; using proposed root as fallback context."
+            )
+            scan_root = args.proposed_root
 
     log.info("Loaded %d file records.", len(records))
 
