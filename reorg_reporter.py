@@ -212,7 +212,7 @@ def save_shell_script(plan: ReorgPlan, output_path: str, *, copy: bool = False) 
     add(f"# New root  : {plan.proposed_root}")
     add(f"# Operations: {plan.total_operations:,}")
     if copy:
-        add("# Mode: COPY (originals preserved; uses cp -p)")
+        add("# Mode: COPY (originals preserved; uses cp -pn — no overwrite if dest exists)")
     else:
         add("# Mode: MOVE (originals leave scan tree; uses mv -n)")
     add("# ════════════════════════════════════════════════════")
@@ -234,7 +234,7 @@ def save_shell_script(plan: ReorgPlan, output_path: str, *, copy: bool = False) 
         dest_dir = str(Path(op.destination).parent)
         add(f'mkdir -p "{dest_dir}"')
         if copy:
-            add(f'cp -p "{op.source}" "{op.destination}"')
+            add(f'cp -pn "{op.source}" "{op.destination}"')
         else:
             add(f'mv -n "{op.source}" "{op.destination}"')
 
