@@ -1,0 +1,58 @@
+You will be prompted to type `YES` to confirm.
+
+  ✅  Scan complete
+      Dirs    : 25,961
+      Files   : 181,465
+      Errors  : 0
+      Rate    : 25 f/s avg
+      Elapsed : 119:28
+      Tmp file: /Users/bradbanko/Library/CloudStorage/Dropbox/DeepLearning/filesystem_scanner/fsa_scan_ywrtfq0b.jsonl (152.9 MB)
+
+19:01:46 [INFO] Agent – Kept scan JSONL at fs_index/scan_records_20260409_190146.jsonl
+19:01:46 [INFO] Agent – Scan produced 181465 files; building streaming index...
+19:01:48 [INFO] Indexer – Streaming index built: 181465 files, 25961 dirs
+  JSONL kept at : fs_index/scan_records_20260409_190146.jsonl
+19:01:48 [INFO] Agent – Index ready: 181465 files in 25961 directories
+19:01:48 [INFO] Indexer – JSON index saved → fs_index/master_index_20260409_190148.json
+19:01:48 [INFO] Indexer – Markdown index saved → fs_index/master_index_20260409_190148.md
+
+════════════════════════════════════════════════════════
+  MASTER INDEX SUMMARY
+════════════════════════════════════════════════════════
+  Root          : /Volumes/WD-1Tb
+  Total Files   : 181,465
+  Total Dirs    : 25,961
+  Total Size    : 792.6 GB
+  Errors        : 0
+
+  ERA BREAKDOWN
+  ──────────────────────────────────────────────────
+  Cloud Era                    40,399 files  ██████
+  Social Media Era             92,870 files  ███████████████
+  Internet Era                 22,200 files  ███
+  Pre-Digital Age               1,156 files  
+  Early Digital Age             4,674 files  
+  Personal Computing Era       20,078 files  ███
+  Generative AI Era                66 files  
+  AI & Streaming Era               22 files  
+
+  CATEGORY BREAKDOWN
+  ──────────────────────────────────────────────────
+  Unknown              60,620 files     436.5 GB
+  Image                49,096 files      30.9 GB
+  Code                 21,009 files     751.2 MB
+  Audio                20,748 files     161.3 GB
+  Document             13,312 files       6.9 GB
+  Data                  7,576 files     829.4 MB
+  Executable            4,316 files      28.2 GB
+  Archive               2,042 files      21.3 GB
+  Video                 1,124 files     102.5 GB
+  System                  646 files       3.2 GB
+  Spreadsheet             556 files     149.4 MB
+  Font                    230 files      72.7 MB
+  3D                      128 files       1.1 MB
+  Presentation             62 files      79.9 MB
+
+════════════════════════════════════════════════════════
+  Reports saved to: fs_index
+════════════════════════════════════════════════════════

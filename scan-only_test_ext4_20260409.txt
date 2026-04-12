@@ -1,0 +1,21 @@
+  ✅  Scan complete
+      Dirs    : 536,107
+      Files   : 1,421,078
+      Errors  : 0
+      Rate    : 166 f/s avg
+      Elapsed : 142:57g))
+      Tmp file: /Users/bradbanko/Library/CloudStorage/Dropbox/DeepLearning/filesystem_scanner/fsa_scan_75_68gal.jsonl (1.2 GB)
+  warnings.warn(str(msg))
+  warnings.warn(str(msg))
+════════════════════════════════════════════════════════
+  SCAN-ONLY COMPLETE
+════════════════════════════════════════════════════════
+  Root          : /Volumes/ext4-202504-4Tb
+  Total Files   : 1,421,078
+  Total Dirs    : 536,107
+  Errors        : 0
+  JSONL output  : fs_index/scan_records_20260409_003214.jsonl
+════════════════════════════════════════════════════════
+
+
+# python main.py "/Volumes/ext4-202504-4Tb" --workers 2 --scan-only --keep-jsonl

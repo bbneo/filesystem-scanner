@@ -16,10 +16,15 @@ Usage:
   python reorg_main.py --index-jsonl ./fs_index/scan_records_YYYYMMDD_HHMMSS.jsonl \
                        --proposed-root /Volumes/organized/
 
-  # Execute for real (BE CAREFUL)
+  # Execute for real (BE CAREFUL) — moves originals out of the scan tree
   python reorg_main.py --scan /Volumes/ext4-201804-3Tb/ \
                        --proposed-root /Volumes/organized/ \
                        --execute
+
+  # Execute without removing originals (copy into proposed tree)
+  python reorg_main.py --scan /Volumes/ext4-201804-3Tb/ \
+                       --proposed-root /Volumes/organized/ \
+                       --execute --copy
 """
 
 import argparse
@@ -52,7 +57,11 @@ def parse_args() -> argparse.Namespace:
     )
     p.add_argument(
         "--execute", action="store_true",
-        help="Actually move files (default is dry-run)",
+        help="Apply the plan: move or copy files (default is dry-run)",
+    )
+    p.add_argument(
+        "--copy", action="store_true",
+        help="With --execute, copy files instead of moving (originals stay in place)",
     )
     p.add_argument(
         "--skip-categories", nargs="+",
@@ -177,9 +186,9 @@ def main() -> None:
     stamp   = datetime.now().strftime("%Y%m%d_%H%M%S")
     base    = str(out_dir / f"reorg_plan_{stamp}")
 
-    save_reorg_markdown(plan, base + ".md")
+    save_reorg_markdown(plan, base + ".md", copy=args.copy)
     save_reorg_json(plan,     base + ".json")
-    save_shell_script(plan,   base + "_moves.sh")
+    save_shell_script(plan,   base + "_moves.sh", copy=args.copy)
 
     # ── Step 5: Console Summary ───────────────────────────────────────────────
     print("\n" + "═" * 58)
@@ -209,13 +218,17 @@ def main() -> None:
 
     # ── Step 6: Execute (if requested) ───────────────────────────────────────
     if args.execute:
-        print("  ⚠️  EXECUTE MODE — Files will be MOVED")
+        if args.copy:
+            print("  ⚠️  EXECUTE MODE — Files will be COPIED (originals preserved)")
+        else:
+            print("  ⚠️  EXECUTE MODE — Files will be MOVED from the scan tree")
         confirm = input("  Type YES to confirm: ")
         if confirm.strip().upper() == "YES":
             from reorganizer import PlanExecutor
-            executor = PlanExecutor(plan, dry_run=False)
+            executor = PlanExecutor(plan, dry_run=False, copy=args.copy)
             done, failed = executor.execute()
-            print(f"\n  ✅ Moved  : {len(done):,} files")
+            verb = "Copied " if args.copy else "Moved  "
+            print(f"\n  ✅ {verb}: {len(done):,} files")
             print(f"  ❌ Failed : {len(failed)} files")
         else:
             print("  Cancelled.")

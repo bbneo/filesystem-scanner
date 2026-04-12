@@ -20,7 +20,7 @@ log = logging.getLogger("ReorgReporter")
 # MARKDOWN REPORT
 # ─────────────────────────────────────────────────────────────────────────────
 
-def save_reorg_markdown(plan: ReorgPlan, output_path: str) -> None:
+def save_reorg_markdown(plan: ReorgPlan, output_path: str, *, copy: bool = False) -> None:
     lines = []
     add   = lines.append
 
@@ -125,7 +125,10 @@ def save_reorg_markdown(plan: ReorgPlan, output_path: str) -> None:
     add("python reorg_main.py \\")
     add(f"    --index-json <path-to-master-index.json> \\")
     add(f"    --proposed-root {plan.proposed_root} \\")
-    add(f"    --execute   # remove this flag for another dry-run")
+    if copy:
+        add(f"    --execute --copy   # copy only; originals stay in place")
+    else:
+        add(f"    --execute   # moves files; add --copy to preserve originals")
     add("")
     add("# Option 2: Run the generated shell script")
     add("bash reorg_moves.sh")
@@ -197,7 +200,7 @@ def save_reorg_json(plan: ReorgPlan, output_path: str) -> None:
 # SHELL SCRIPT
 # ─────────────────────────────────────────────────────────────────────────────
 
-def save_shell_script(plan: ReorgPlan, output_path: str) -> None:
+def save_shell_script(plan: ReorgPlan, output_path: str, *, copy: bool = False) -> None:
     lines = []
     add   = lines.append
 
@@ -208,6 +211,10 @@ def save_shell_script(plan: ReorgPlan, output_path: str) -> None:
     add(f"# Scan root : {plan.scan_root}")
     add(f"# New root  : {plan.proposed_root}")
     add(f"# Operations: {plan.total_operations:,}")
+    if copy:
+        add("# Mode: COPY (originals preserved; uses cp -p)")
+    else:
+        add("# Mode: MOVE (originals leave scan tree; uses mv -n)")
     add("# ════════════════════════════════════════════════════")
     add("# ⚠️  REVIEW BEFORE RUNNING")
     add("# Run with: bash reorg_moves.sh")
@@ -226,7 +233,10 @@ def save_shell_script(plan: ReorgPlan, output_path: str) -> None:
 
         dest_dir = str(Path(op.destination).parent)
         add(f'mkdir -p "{dest_dir}"')
-        add(f'mv -n "{op.source}" "{op.destination}"')
+        if copy:
+            add(f'cp -p "{op.source}" "{op.destination}"')
+        else:
+            add(f'mv -n "{op.source}" "{op.destination}"')
 
     add("")
     add('echo "✅ Reorganization complete!"')

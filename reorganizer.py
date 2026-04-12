@@ -287,32 +287,49 @@ class ReorgPlanner:
 
 class PlanExecutor:
 
-    def __init__(self, plan: ReorgPlan, *, dry_run: bool = True):
+    def __init__(
+        self,
+        plan: ReorgPlan,
+        *,
+        dry_run: bool = True,
+        copy: bool = False,
+    ):
         self.plan    = plan
         self.dry_run = dry_run
+        self.copy    = copy
         self._done:  list[str] = []
         self._failed:list[dict]= []
 
     def execute(self) -> tuple[list[str], list[dict]]:
         import shutil
 
-        mode = "DRY-RUN" if self.dry_run else "LIVE"
-        log.info("[%s] Executing %d move operations …", mode, self.plan.total_operations)
+        if self.dry_run:
+            mode = "DRY-RUN"
+        elif self.copy:
+            mode = "LIVE-COPY"
+        else:
+            mode = "LIVE-MOVE"
+        log.info("[%s] Executing %d operations …", mode, self.plan.total_operations)
 
         for op in self.plan.operations:
             try:
                 if not self.dry_run:
                     dest_dir = Path(op.destination).parent
                     dest_dir.mkdir(parents=True, exist_ok=True)
-                    shutil.move(op.source, op.destination)
+                    if self.copy:
+                        shutil.copy2(op.source, op.destination)
+                    else:
+                        shutil.move(op.source, op.destination)
                 log.debug("[%s] %s → %s", mode, op.relative_src, op.relative_dst)
                 self._done.append(op.source)
             except Exception as exc:
-                log.warning("Failed to move %s: %s", op.source, exc)
+                verb = "copy" if self.copy else "move"
+                log.warning("Failed to %s %s: %s", verb, op.source, exc)
                 self._failed.append({"source": op.source, "error": str(exc)})
 
+        verb = "copied" if self.copy else "moved"
         log.info(
-            "[%s] Complete — %d moved, %d failed",
-            mode, len(self._done), len(self._failed),
+            "[%s] Complete — %d %s, %d failed",
+            mode, len(self._done), verb, len(self._failed),
         )
         return self._done, self._failed
